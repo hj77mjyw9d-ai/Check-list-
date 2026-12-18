@@ -1,0 +1,192 @@
+import SwiftUI
+
+// MARK: - Modèle
+
+struct Item: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var taken = false
+}
+
+struct ChecklistSection: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var items: [Item]
+}
+
+// MARK: - Données + sauvegarde automatique
+
+final class Store: ObservableObject {
+    private let key = "checklist.sections.v1"
+
+    @Published var sections: [ChecklistSection] {
+        didSet {
+            if let data = try? JSONEncoder().encode(sections) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+    }
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let saved = try? JSONDecoder().decode([ChecklistSection].self, from: data) {
+            sections = saved
+        } else {
+            sections = Store.defaults
+        }
+    }
+
+    // Contenu repris de CheckList_CC.pages
+    static let defaults: [ChecklistSection] = [
+        ChecklistSection(title: "Frigo", items: []),
+        ChecklistSection(title: "Congélateur", items: []),
+        ChecklistSection(title: "Général", items: [
+            "Lait", "Piqûre", "Kindle", "Écouteurs", "iPad", "Pyjamas",
+            "Lunettes soleil", "Linge", "Casquettes", "2 sacs à dos",
+            "Bonnets", "Écharpes"
+        ].map { Item(name: $0) }),
+        ChecklistSection(title: "Missy", items: [
+            "Bonbons", "Croquettes", "Collier", "Vérifier carnet de santé", "Jouet"
+        ].map { Item(name: $0) }),
+        ChecklistSection(title: "Alimentaire", items: [
+            "Plats frigo", "Bière", "Apéro", "Marche-pied", "Chaussures randonnée",
+            "Vestes cirés", "Chargeur vélo", "Batterie vélo", "Pastilles Nicorette",
+            "Traitement cholestérol", "Tadalafil", "Sommeil"
+        ].map { Item(name: $0) }),
+        ChecklistSection(title: "Divers", items: [
+            "Programmer LV", "Programmer feu", "Kombucha frigo du garage"
+        ].map { Item(name: $0) })
+    ]
+
+    func take(_ item: Item, in section: ChecklistSection) {
+        guard let s = sections.firstIndex(where: { $0.id == section.id }),
+              let i = sections[s].items.firstIndex(where: { $0.id == item.id }) else { return }
+        sections[s].items[i].taken = true
+    }
+
+    func add(_ name: String, to section: ChecklistSection) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty,
+              let s = sections.firstIndex(where: { $0.id == section.id }) else { return }
+        sections[s].items.append(Item(name: clean))
+    }
+
+    func delete(_ item: Item, in section: ChecklistSection) {
+        guard let s = sections.firstIndex(where: { $0.id == section.id }) else { return }
+        sections[s].items.removeAll { $0.id == item.id }
+    }
+
+    // Fait réapparaître tout ce qui a été pris
+    func restoreAll() {
+        for s in sections.indices {
+            for i in sections[s].items.indices { sections[s].items[i].taken = false }
+        }
+    }
+
+    // Revient à la liste d'origine du fichier (efface aussi frigo/congélateur)
+    func resetToDefaults() { sections = Store.defaults }
+}
+
+// MARK: - Interface
+
+struct ContentView: View {
+    @StateObject private var store = Store()
+    @State private var drafts: [UUID: String] = [:]
+    @State private var confirmReset = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(store.sections) { section in
+                    let remaining = section.items.filter { !$0.taken }
+                    Section {
+                        ForEach(remaining) { item in
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                withAnimation(.easeOut(duration: 0.25)) {
+                                    store.take(item, in: section)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "square")
+                                        .font(.title3)
+                                        .foregroundStyle(.tint)
+                                    Text(item.name)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    withAnimation { store.delete(item, in: section) }
+                                } label: { Label("Supprimer", systemImage: "trash") }
+                            }
+                        }
+
+                        if remaining.isEmpty && !section.items.isEmpty {
+                            Label("Tout est pris", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        }
+
+                        HStack {
+                            Image(systemName: "plus.circle")
+                                .foregroundStyle(.secondary)
+                            TextField("Ajouter…", text: draft(for: section))
+                                .submitLabel(.done)
+                                .onSubmit { commit(section) }
+                        }
+                    } header: {
+                        HStack {
+                            Text(section.title)
+                            Spacer()
+                            if !remaining.isEmpty { Text("\(remaining.count)") }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Check-list")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Remettre tout ce qui a été pris", systemImage: "arrow.uturn.backward") {
+                            withAnimation { store.restoreAll() }
+                        }
+                        Button("Revenir à la liste d'origine", systemImage: "trash", role: .destructive) {
+                            confirmReset = true
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+            .confirmationDialog(
+                "Effacer vos ajouts (frigo, congélateur…) et revenir à la liste d'origine ?",
+                isPresented: $confirmReset, titleVisibility: .visible
+            ) {
+                Button("Revenir à la liste d'origine", role: .destructive) {
+                    withAnimation { store.resetToDefaults() }
+                }
+                Button("Annuler", role: .cancel) {}
+            }
+        }
+    }
+
+    private func draft(for section: ChecklistSection) -> Binding<String> {
+        Binding(get: { drafts[section.id, default: ""] },
+                set: { drafts[section.id] = $0 })
+    }
+
+    private func commit(_ section: ChecklistSection) {
+        withAnimation { store.add(drafts[section.id, default: ""], to: section) }
+        drafts[section.id] = ""
+    }
+}
+
+@main
+struct CheckListApp: App {
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
