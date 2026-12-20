@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Check-list</title>
+<meta name="claude:search" content="Check-list de départ à cocher : chaque article touché disparaît de la liste. Sections Frigo, Congélateur, Général, Missy, Autres et Divers, avec ajout et suppression d’articles. Bouton Annuler pour revenir en arrière. Sauvegarde automatique sur l’appareil. Ressemble à une liste de courses ou de valise.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Check-list">
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--tx:#1c1c1e;--mu:#8e8e93;--ac:#0a84ff;--ok:#30a14e;--rd:#d93025;--ln:#e5e5ea;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--card:#1c1c1e;--tx:#f2f2f7;--mu:#8e8e93;--ac:#0a84ff;--ok:#4cc26b;--rd:#ff6961;--ln:#38383a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--card:#1c1c1e;--tx:#f2f2f7;--mu:#8e8e93;--ac:#0a84ff;--ok:#4cc26b;--rd:#ff6961;--ln:#38383a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.3 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:12px 16px 48px}
+header{display:flex;align-items:center;justify-content:space-between;margin:8px 0 4px}
+h1{font-size:32px;margin:0}
+.bar button,.add button{font:inherit}
+.bar{display:flex;gap:8px}
+.bar button{background:none;border:0;color:var(--ac);font-size:17px;padding:8px}
+h2{display:flex;justify-content:space-between;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu);margin:22px 12px 6px;font-weight:600}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:12px;overflow:hidden}
+li{display:flex;align-items:center;border-top:1px solid var(--ln);transition:opacity .25s,transform .25s,max-height .25s;max-height:60px}
+li:first-child{border-top:0}
+li.out{opacity:0;transform:translateX(24px);max-height:0}
+li .it{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;color:var(--tx);font:inherit;text-align:left;padding:13px 14px;min-height:48px}
+.box{width:22px;height:22px;border:2px solid var(--ac);border-radius:6px;flex:none}
+li .x{background:none;border:0;color:var(--rd);font-size:22px;padding:8px 16px}
+.bar button:disabled{opacity:.35}
+.done{color:var(--ok);padding:13px 14px;border-top:1px solid var(--ln)}
+.add{display:flex;gap:8px;align-items:center;padding:6px 14px;border-top:1px solid var(--ln)}
+.add input{flex:1;min-width:0;background:none;border:0;color:var(--tx);font:inherit;font-size:17px;padding:9px 0;outline:0}
+.add input::placeholder{color:var(--mu)}
+.add button{background:none;border:0;color:var(--ac);font-size:26px;padding:4px 6px}
+.panel{background:var(--card);border-radius:12px;padding:14px;margin:12px 0;display:flex;flex-direction:column;gap:10px}
+.panel button{font:inherit;border:0;border-radius:10px;padding:12px;background:var(--bg);color:var(--ac)}
+.panel button.d{color:var(--rd)}
+.panel p{margin:0;color:var(--mu);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Check-list</h1><div class="bar"><button id="undo" disabled>Annuler</button><button id="edit">Modifier</button><button id="menu">⋯</button></div></header>
+<div id="panel"></div>
+<div id="app"></div>
+</main>
+<script>
+var KEY='checklist.v2';
+function mk(a){return a.map(function(n){return{id:rid(),n:n,t:0}})}
+function rid(){return Math.random().toString(36).slice(2,9)}
+function defaults(){return[
+{id:'frigo',title:'Frigo',items:mk(['Fromage','Plat'])},
+{id:'cong',title:'Congélateur',items:mk(['Plats'])},
+{id:'gen',title:'Général',items:mk(['Lait','Piqûre','Kindle','Écouteurs','iPad','Pyjamas','Lunettes soleil','Linge','Casquettes','2 sacs à dos','Bonnets','Écharpes'])},
+{id:'missy',title:'Missy',items:mk(['Bonbons','Croquettes','Collier','Vérifier carnet de santé','Jouet'])},
+{id:'ali',title:'Autres',items:mk(['Bière','Apéro','Chaussures randonnée','Vestes cirés','Chargeur vélo','Batterie vélo','Pastilles Nicorette','Traitement cholestérol','Tadalafil','Sommeil'])},
+{id:'div',title:'Divers',items:mk(['Programmer LV','Programmer feu'])}]}
+var S=load(),editing=false,focusId=null,H=[];function snap(){H.push(JSON.stringify(S));if(H.length>30)H.shift();document.getElementById('undo').disabled=false}
+function load(){try{var d=localStorage.getItem(KEY);if(d){var p=JSON.parse(d);if(Array.isArray(p)){p.forEach(function(s){if(s.id==='ali'){s.title='Autres';s.items=s.items.filter(function(i){return i.n!=='Plats frigo'&&i.n!=='Marche-pied'})}});return p}}}catch(e){}return defaults()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function render(){
+var h='';
+S.forEach(function(s){
+var left=s.items.filter(function(i){return!i.t});
+h+='<h2><span>'+esc(s.title)+'</span><span>'+(left.length||'')+'</span></h2><ul>';
+left.forEach(function(i){
+h+='<li data-i="'+i.id+'"><button class="it" data-take="'+s.id+'|'+i.id+'"><span class="box"></span>'+esc(i.n)+'</button>'+(editing?'<button class="x" data-del="'+s.id+'|'+i.id+'" aria-label="Supprimer">✕</button>':'')+'</li>'});
+if(!left.length&&s.items.length)h+='<li class="done">✓ Tout est pris</li>';
+h+='<li class="add"><input id="in-'+s.id+'" placeholder="Ajouter…" enterkeyhint="done" autocomplete="off" data-add="'+s.id+'"><button data-addbtn="'+s.id+'" aria-label="Ajouter">+</button></li></ul>'});
+document.getElementById('app').innerHTML=h;
+document.getElementById('edit').textContent=editing?'OK':'Modifier';
+if(focusId){var f=document.getElementById('in-'+focusId);if(f)f.focus();focusId=null}}
+function find(k){var p=k.split('|'),s=S.filter(function(x){return x.id==p[0]})[0];return{s:s,i:s.items.filter(function(x){return x.id==p[1]})[0]}}
+function add(id){var el=document.getElementById('in-'+id),v=el.value.trim();if(!v)return;snap();
+S.filter(function(x){return x.id==id})[0].items.push({id:rid(),n:v,t:0});save();focusId=id;render()}
+document.getElementById('app').addEventListener('click',function(e){
+var b=e.target.closest('button');if(!b)return;
+if(b.dataset.take){var r=find(b.dataset.take),li=b.closest('li');if(navigator.vibrate)try{navigator.vibrate(10)}catch(x){}
+li.classList.add('out');setTimeout(function(){snap();r.i.t=1;save();render()},250)}
+else if(b.dataset.del){var r2=find(b.dataset.del);snap();r2.s.items=r2.s.items.filter(function(x){return x!==r2.i});save();render()}
+else if(b.dataset.addbtn)add(b.dataset.addbtn)});
+document.getElementById('app').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.dataset.add)add(e.target.dataset.add)});
+document.getElementById('edit').onclick=function(){editing=!editing;render()};
+document.getElementById('undo').onclick=function(){if(!H.length)return;S=JSON.parse(H.pop());save();if(!H.length)this.disabled=true;render()};
+var P=document.getElementById('panel');
+document.getElementById('menu').onclick=function(){
+if(P.innerHTML){P.innerHTML='';return}
+P.innerHTML='<div class="panel"><button id="p1">Remettre tout ce qui a été pris</button><button class="d" id="p2">Revenir à la liste d’origine</button></div>';
+document.getElementById('p1').onclick=function(){snap();S.forEach(function(s){s.items.forEach(function(i){i.t=0})});save();P.innerHTML='';render()};
+document.getElementById('p2').onclick=function(){
+P.innerHTML='<div class="panel"><p>Effacer vos ajouts (frigo, congélateur…) et revenir à la liste d’origine ?</p><button class="d" id="p3">Oui, tout effacer</button><button id="p4">Annuler</button></div>';
+document.getElementById('p3').onclick=function(){snap();S=defaults();save();P.innerHTML='';render()};
+document.getElementById('p4').onclick=function(){P.innerHTML=''}}};
+render();
+if('serviceWorker' in navigator){window.addEventListener('load',function(){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}})}
+</script>
+</body>
+</html>
